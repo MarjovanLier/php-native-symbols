@@ -158,6 +158,132 @@ fn either_or_both(
     }
 }
 
+/// Kani proofs of the boundary rules over every possible `PhpVersion` and
+/// `Option` combination; the unit tests below pin chosen examples. Run with
+/// `cargo kani`.
+#[cfg(kani)]
+mod proofs {
+    use super::*;
+
+    fn any_version() -> PhpVersion {
+        PhpVersion::new(kani::any(), kani::any(), kani::any())
+    }
+
+    fn any_event() -> Option<PhpVersion> {
+        if kani::any() {
+            Some(any_version())
+        } else {
+            None
+        }
+    }
+
+    fn any_row() -> Availability {
+        Availability {
+            added: any_event(),
+            deprecated: any_event(),
+            removed: any_event(),
+            replacement: None,
+            extension: "standard",
+            compiler_optimized: false,
+        }
+    }
+
+    fn any_window() -> CompatibilityWindow {
+        CompatibilityWindow {
+            minimum_required: any_event(),
+            upper_bound_exclusive: any_event(),
+        }
+    }
+
+    #[kani::proof]
+    fn available_exactly_when_the_issue_is_none_or_a_deprecation() {
+        let row = any_row();
+        let target = any_version();
+        let issue = row.issue_at(target);
+        let clean_or_deprecated = matches!(issue, None | Some(LifecycleIssue::Deprecated { .. }));
+        assert_eq!(row.is_available_at(target), clean_or_deprecated);
+        // A deprecation is reported only when the row says it is deprecated there.
+        if let Some(LifecycleIssue::Deprecated { version }) = issue {
+            assert_eq!(row.deprecated, Some(version));
+            assert!(row.is_deprecated_at(target));
+        }
+        // No issue at all means present and not deprecated.
+        if issue.is_none() {
+            assert!(row.is_available_at(target) && !row.is_deprecated_at(target));
+        }
+    }
+
+    #[kani::proof]
+    fn deprecation_and_removal_never_end_once_reached() {
+        let row = any_row();
+        let earlier = any_version();
+        let later = any_version();
+        kani::assume(earlier <= later);
+        if row.is_deprecated_at(earlier) {
+            assert!(row.is_deprecated_at(later));
+        }
+        if row.is_removed_by(earlier) {
+            assert!(row.is_removed_by(later));
+            assert!(!row.is_available_at(later));
+        }
+    }
+
+    #[kani::proof]
+    fn added_in_marks_the_first_available_version() {
+        let row = any_row();
+        let version = any_version();
+        if row.is_added_in(version) && !row.is_removed_by(version) {
+            assert!(row.is_available_at(version));
+        }
+        if row.added.is_none() {
+            assert!(!row.is_added_in(version));
+        }
+    }
+
+    #[kani::proof]
+    fn changes_between_reports_an_event_exactly_inside_from_to() {
+        let row = any_row();
+        let from = any_version();
+        let to = any_version();
+        let [added, deprecated, removed] = row.changes_between(from, to);
+        let expected = |event: Option<PhpVersion>, kind| {
+            event
+                .filter(|&version| from < version && version <= to)
+                .map(|version| (kind, version))
+        };
+        assert_eq!(added, expected(row.added, SymbolChangeKind::Added));
+        assert_eq!(
+            deprecated,
+            expected(row.deprecated, SymbolChangeKind::Deprecated)
+        );
+        assert_eq!(removed, expected(row.removed, SymbolChangeKind::Removed));
+        // An empty or reversed range holds no event.
+        if to <= from {
+            assert_eq!([added, deprecated, removed], [None, None, None]);
+        }
+    }
+
+    #[kani::proof]
+    fn intersect_contains_exactly_what_both_windows_contain() {
+        let left = any_window();
+        let right = any_window();
+        let version = any_version();
+        assert_eq!(
+            left.intersect(right).contains(version),
+            left.contains(version) && right.contains(version)
+        );
+    }
+
+    #[kani::proof]
+    fn an_empty_window_contains_no_version() {
+        let window = any_window();
+        let version = any_version();
+        if window.is_empty() {
+            assert!(!window.contains(version));
+        }
+    }
+}
+
 #[cfg(test)]
 #[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {

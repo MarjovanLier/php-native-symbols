@@ -31,3 +31,10 @@ path = "fuzz_targets/lookup_symbols.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "query_layer"
+path = "fuzz_targets/query_layer.rs"
+test = false
+doc = false
+bench = false

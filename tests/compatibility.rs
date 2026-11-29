@@ -1,6 +1,9 @@
 use php_native_symbols::{
-    compatibility_issue_at, compatibility_report_at, compatibility_window, CompatibilityIssue,
-    CompatibilityReport, CompatibilityWindow, PhpVersion, ResolvedSymbol, SymbolRef,
+    callable_method_availability, compatibility_issue_at, compatibility_report_at,
+    compatibility_window, functions_added_in, functions_deprecated_as_of, is_callable_method,
+    is_callable_method_deprecated_at, method_availability, symbol_changes_between,
+    CompatibilityIssue, CompatibilityReport, CompatibilityWindow, FunctionChange, PhpVersion,
+    ResolvedSymbol, SymbolChange, SymbolChangeKind, SymbolRef,
 };
 
 const PHP_74: PhpVersion = PhpVersion::minor(7, 4);
@@ -9,9 +12,77 @@ const PHP_81: PhpVersion = PhpVersion::minor(8, 1);
 const PHP_82: PhpVersion = PhpVersion::minor(8, 2);
 const PHP_83: PhpVersion = PhpVersion::minor(8, 3);
 const PHP_85: PhpVersion = PhpVersion::minor(8, 5);
+const PHP_86: PhpVersion = PhpVersion::minor(8, 6);
 
 fn cloned_through_trait<T: Clone>(value: &T) -> T {
     value.clone()
+}
+
+#[test]
+fn php_86_boundary_holds_through_the_query_layer() {
+    // An 8.6 addition is missing at 8.5 and clean at 8.6.
+    assert_eq!(
+        compatibility_issue_at(SymbolRef::Function("clamp"), PHP_85),
+        Some(CompatibilityIssue::NotYetAvailable {
+            requested: SymbolRef::Function("clamp"),
+            resolved: ResolvedSymbol::Function("clamp"),
+            since: PHP_86,
+        })
+    );
+    assert_eq!(
+        compatibility_issue_at(SymbolRef::Function("clamp"), PHP_86),
+        None
+    );
+
+    // An 8.6 deprecation is clean at 8.5 and flagged, with its successor, at 8.6.
+    assert_eq!(
+        compatibility_issue_at(SymbolRef::Function("is_long"), PHP_85),
+        None
+    );
+    assert_eq!(
+        compatibility_issue_at(SymbolRef::Function("is_long"), PHP_86),
+        Some(CompatibilityIssue::DeprecatedSince {
+            requested: SymbolRef::Function("is_long"),
+            resolved: ResolvedSymbol::Function("is_long"),
+            version: PHP_86,
+            replacement: Some("is_int()"),
+        })
+    );
+
+    // The 8.5 -> 8.6 diff carries both events, and every event is dated 8.6.
+    let changes: Vec<_> = symbol_changes_between(PHP_85, PHP_86).unwrap().collect();
+    let function_event = |wanted: &str, wanted_kind| {
+        changes.iter().any(|change| {
+            matches!(change, SymbolChange::Function(FunctionChange::Changed { name, kind, .. })
+                if *name == wanted && *kind == wanted_kind)
+        })
+    };
+    assert!(function_event("clamp", SymbolChangeKind::Added));
+    assert!(function_event("is_long", SymbolChangeKind::Deprecated));
+    assert!(!function_event("strlen", SymbolChangeKind::Added));
+
+    // The per-version sets agree with the diff.
+    assert!(functions_added_in(PHP_86).any(|(name, _)| name == "clamp"));
+    assert!(!functions_added_in(PHP_85).any(|(name, _)| name == "clamp"));
+    assert!(functions_deprecated_as_of(PHP_86).any(|(name, _)| name == "is_long"));
+    assert!(!functions_deprecated_as_of(PHP_85).any(|(name, _)| name == "is_long"));
+
+    // An inherited method deprecated in 8.6 is flagged on the subclass too.
+    assert!(method_availability("RecursiveArrayIterator", "asort").is_none());
+    let inherited = callable_method_availability("RecursiveArrayIterator", "asort").unwrap();
+    assert_eq!(inherited.declaring_class, "arrayiterator");
+    assert_eq!(inherited.availability.deprecated, Some(PHP_86));
+    assert!(is_callable_method("RecursiveArrayIterator", "asort"));
+    assert!(!is_callable_method_deprecated_at(
+        "RecursiveArrayIterator",
+        "asort",
+        PHP_85
+    ));
+    assert!(is_callable_method_deprecated_at(
+        "RecursiveArrayIterator",
+        "asort",
+        PHP_86
+    ));
 }
 
 #[test]

@@ -3,7 +3,8 @@
 use std::fmt;
 
 use php_native_symbols::{
-    Availability, CompatibilityIssue, PhpVersion, ResolvedSymbol, SymbolKind, SymbolRef,
+    compatibility_report_at, Availability, CompatibilityIssue, PhpVersion, ResolvedSymbol,
+    SymbolKind, SymbolRef,
 };
 use serde::{Deserialize, Serialize};
 
@@ -428,4 +429,43 @@ fn compatibility_issue_serializes_requested_and_resolved_symbols() {
         }
     );
     assert!(matches!(field(&fields, "since"), Value::Struct { .. }));
+}
+
+#[test]
+fn compatibility_report_serializes_target_issues_and_window() {
+    // clamp() is new in 8.6, so an 8.5 target reports it and the window needs 8.6.
+    let report = compatibility_report_at(
+        [SymbolRef::Function("clamp"), SymbolRef::Function("strlen")],
+        PhpVersion::minor(8, 5),
+    );
+
+    let serialized = serialize_to_value(&report);
+    let Value::Struct { name, fields } = serialized else {
+        panic!("CompatibilityReport should serialize as a struct");
+    };
+    assert_eq!(name, "CompatibilityReport");
+    assert_eq!(
+        field(&fields, "target"),
+        &serialize_to_value(&PhpVersion::minor(8, 5))
+    );
+    let Value::Seq(issues) = field(&fields, "issues") else {
+        panic!("issues should serialize as a sequence");
+    };
+    assert_eq!(issues.len(), 1);
+    assert_eq!(issues[0], serialize_to_value(&report.issues[0]));
+    assert!(matches!(
+        &issues[0],
+        Value::StructVariant {
+            variant: "NotYetAvailable",
+            ..
+        }
+    ));
+    assert_eq!(
+        field(&fields, "window"),
+        &serialize_to_value(&report.window)
+    );
+    assert_eq!(
+        report.window.minimum_required,
+        Some(PhpVersion::minor(8, 6))
+    );
 }

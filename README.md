@@ -56,7 +56,7 @@ and `FILTER_VALIDATE_BOOLEAN` (predates the floor) are distinct entries.
 
 ## Status
 
-Released: **v1.5.3 is the current crate version in `Cargo.toml`**
+Released: **v1.6.0 is the current crate version in `Cargo.toml`**
 ([crates.io](https://crates.io/crates/php-native-symbols),
 [docs](https://docs.rs/php-native-symbols)). The data core shipped by 1.0.0:
 functions, constants, classes (interfaces, enums) and declared methods, each
@@ -78,15 +78,16 @@ for version-aware tools such as static analysers and linters:
 - **Optional `serde`** (off by default) for serialising the public types.
 
 Constant names are case-sensitive; methods are declared-only unless the callable
-API is used. A shared invariant suite, a `PhpVersion` proptest and a `cargo-fuzz`
-harness guard the data and the parsers, at 100% test coverage. Provenance is in
+API is used. A shared invariant suite, a `PhpVersion` proptest, `cargo-fuzz`
+harnesses for parsing, lookups and the query layer, and Kani proofs of the
+version-boundary rules guard the data and the queries. Provenance is in
 [`NOTICE`](NOTICE) and the regeneration runbook in
 [`tools/regenerate/README.md`](tools/regenerate/README.md).
 
 ## Milestones (build history)
 
 Built bottom-up; each feature milestone shipped on its own (git tags
-`v0.1.0`-`v1.5.0`). The current `Cargo.toml` version is `1.5.3`:
+`v0.1.0`-`v1.6.0`). The current `Cargo.toml` version is `1.6.0`:
 
 - **0.1.0** (M0/M1) - scaffolding (`PhpVersion`, `Availability`) and the
   functions MVP: `function_availability` and the `is_function*` queries over a
@@ -113,6 +114,9 @@ Built bottom-up; each feature milestone shipped on its own (git tags
 - **1.5.1** - maintenance release over the same public API surface.
 - **1.5.2** - documentation refresh; the published library API is unchanged from 1.5.1.
 - **1.5.3** - package hygiene cleanup; the published library API is unchanged from 1.5.2.
+- **1.6.0** - PHP 8.6 coverage: the supported range is now 7.4 to 8.6, with the
+  8.6 additions, deprecations and replacements. Kani proofs of the lifecycle
+  boundary rules and a query-layer fuzz target join the test suite.
 
 ## How a consumer uses it
 

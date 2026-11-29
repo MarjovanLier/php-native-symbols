@@ -1,6 +1,6 @@
 [package]
 name = "php-native-symbols"
-version = "1.5.3"
+version = "1.6.0"
 edition = "2021"
 rust-version = "1.70"
 license = "MIT OR Apache-2.0"
@@ -26,9 +26,10 @@ exclude = [
 
 # cargo-llvm-cov sets cfg(coverage_nightly) on its nightly run (see the
 # coverage(off) attributes on the test modules). Declare it so the name is known
-# and `cargo clippy -- -D warnings` stays clean when the cfg is absent.
+# and `cargo clippy -- -D warnings` stays clean when the cfg is absent. Kani sets
+# cfg(kani) for the proof harnesses in src/lifecycle.rs.
 [lints.rust]
-unexpected_cfgs = { level = "warn", check-cfg = ['cfg(coverage_nightly)'] }
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(coverage_nightly)', 'cfg(kani)'] }
 
 [dependencies]
 serde = { version = "1", optional = true, default-features = false, features = ["derive"] }

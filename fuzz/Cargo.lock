@@ -86,7 +86,7 @@ dependencies = [
 
 [[package]]
 name = "php-native-symbols"
-version = "1.1.0"
+version = "1.5.3"
 
 [[package]]
 name = "php-native-symbols-fuzz"
